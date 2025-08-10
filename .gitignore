@@ -40,7 +40,6 @@ build/
 
 # Prisma
 .env.test
-.env.development
 
 # Logs
 logs
