@@ -1,0 +1,106 @@
+services:
+  # MySQL Database for Production
+  mysql:
+    image: mysql:8.0
+    container_name: paysheet-mysql-prod
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: paysheet_production_db
+      MYSQL_USER: paysheet_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_prod_data:/var/lib/mysql
+      - ./docker/mysql/prod-init:/docker-entrypoint-initdb.d
+      - ./docker/mysql/conf:/etc/mysql/conf.d
+      - ./backups:/backups
+    networks:
+      - paysheet-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "paysheet_user", "-p${MYSQL_PASSWORD}"]
+      timeout: 30s
+      retries: 5
+      interval: 60s
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=1G
+
+  # Paysheet API Production
+  paysheet-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: paysheet-api-prod
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.production
+    environment:
+      - DATABASE_URL=mysql://paysheet_user:${MYSQL_PASSWORD}@mysql:3306/paysheet_production_db
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - paysheet-network
+    volumes:
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      timeout: 10s
+      retries: 3
+      interval: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '1.0'
+          memory: 1G
+
+  # Redis for caching and sessions
+  redis:
+    image: redis:7-alpine
+    container_name: paysheet-redis-prod
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+      - ./docker/redis/redis.conf:/etc/redis/redis.conf
+    networks:
+      - paysheet-network
+    command: redis-server /etc/redis/redis.conf
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      timeout: 10s
+      retries: 3
+      interval: 30s
+
+  # Nginx reverse proxy
+  nginx:
+    image: nginx:alpine
+    container_name: paysheet-nginx-prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./docker/nginx/ssl:/etc/nginx/ssl
+      - ./logs/nginx:/var/log/nginx
+    depends_on:
+      - paysheet-api
+    networks:
+      - paysheet-network
+
+volumes:
+  mysql_prod_data:
+  redis_data:
+
+networks:
+  paysheet-network:
+    driver: bridge

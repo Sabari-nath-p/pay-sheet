@@ -1,0 +1,56 @@
+services:
+  # MySQL Database for Testing
+  mysql-test:
+    image: mysql:8.0
+    container_name: paysheet-mysql-test
+    restart: no
+    environment:
+      MYSQL_ROOT_PASSWORD: test_root_password
+      MYSQL_DATABASE: paysheet_test_db
+      MYSQL_USER: paysheet_user
+      MYSQL_PASSWORD: paysheet_test_password
+    ports:
+      - "3307:3306"
+    volumes:
+      - ./docker/mysql/test-init:/docker-entrypoint-initdb.d
+    networks:
+      - paysheet-test-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "paysheet_user", "-ppaysheet_test_password"]
+      timeout: 10s
+      retries: 5
+      interval: 10s
+    command: --default-authentication-plugin=mysql_native_password
+    tmpfs:
+      - /var/lib/mysql
+
+  # Paysheet API for Testing
+  paysheet-api-test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    container_name: paysheet-api-test
+    restart: no
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=test
+      - DATABASE_URL=mysql://paysheet_user:paysheet_test_password@mysql-test:3306/paysheet_test_db
+      - JWT_SECRET=paysheet-test-jwt-secret-key-for-testing-only
+      - JWT_EXPIRES_IN=1h
+      - PORT=3001
+      - LOG_LEVEL=error
+      - BCRYPT_ROUNDS=4
+    depends_on:
+      mysql-test:
+        condition: service_healthy
+    networks:
+      - paysheet-test-network
+    volumes:
+      - .:/app
+      - /app/node_modules
+
+networks:
+  paysheet-test-network:
+    driver: bridge

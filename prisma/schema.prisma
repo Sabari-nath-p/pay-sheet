@@ -1,0 +1,235 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// SuperAdmin - Only basic details needed
+model SuperAdmin {
+  id          String   @id @default(cuid())
+  name        String
+  email       String   @unique
+  password    String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("super_admins")
+}
+
+// Company - Company details
+model Company {
+  id              String   @id @default(cuid())
+  companyId       String   @unique  // Custom company identifier
+  name            String
+  description     String?
+  address         String?
+  phone           String?
+  email           String?
+  website         String?
+  
+  // Bank Details
+  bankName        String?
+  accountNumber   String?
+  routingNumber   String?
+  swiftCode       String?
+  
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  // Relations
+  companyOwners     CompanyOwner[]
+  customerCompanies CustomerCompany[]  // Many-to-many through junction table
+  bills             Bill[]
+  payments          Payment[]
+  returns           ProductReturn[]
+  
+  @@map("companies")
+}
+
+// Company Owner - Created by SuperAdmin only
+model CompanyOwner {
+  id          String   @id @default(cuid())
+  name        String
+  loginId     String   @unique  // Alpha-numeric login ID (not email)
+  password    String
+  companyId   String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  billsCreated Bill[]  @relation("BillCreatedBy")
+  paymentsReceived Payment[] @relation("PaymentReceivedBy")
+  returnsProcessed ProductReturn[] @relation("ReturnProcessedBy")
+  
+  @@map("company_owners")
+}
+
+// Customer - Created by Company Owner
+model Customer {
+  id          String   @id @default(cuid())
+  customerId  String   @unique  // Alpha-numeric customer ID (login ID)
+  phoneNumber String
+  password    String
+  shopName    String
+  vat         String?
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  companies   CustomerCompany[]  // Many-to-many: customer can be linked to multiple companies
+  bills       Bill[]
+  payments    Payment[]
+  returns     ProductReturn[]
+  
+  @@map("customers")
+}
+
+// Junction table for Customer-Company relationship
+model CustomerCompany {
+  id         String   @id @default(cuid())
+  customerId String
+  companyId  String
+  createdAt  DateTime @default(now())
+  
+  // Relations
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  @@unique([customerId, companyId])
+  @@map("customer_companies")
+}
+
+// Bill Management - Company owner creates bills for customers
+model Bill {
+  id           String      @id @default(cuid())
+  billId       String      @unique  // Custom bill identifier
+  customerId   String
+  companyId    String
+  createdById  String      // Company owner who created the bill
+  billDate     DateTime
+  amount       Decimal     @db.Decimal(10, 2)
+  description  String?
+  status       BillStatus  @default(PENDING)
+  dueDate      DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  
+  // Relations
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy    CompanyOwner @relation("BillCreatedBy", fields: [createdById], references: [id])
+  payments     Payment[]
+  
+  @@map("bills")
+}
+
+// Payment/Credit Management - Track payments made by customers
+model Payment {
+  id            String        @id @default(cuid())
+  voucherId     String        @unique  // Payment voucher ID
+  billId        String?       // Optional: can be linked to specific bill
+  customerId    String
+  companyId     String
+  receivedById  String        // Company owner who received payment
+  paymentDate   DateTime
+  amount        Decimal       @db.Decimal(10, 2)
+  description   String?
+  paymentMethod PaymentMethod @default(CASH)
+  status        PaymentStatus @default(COMPLETED)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  
+  // Relations
+  bill          Bill?         @relation(fields: [billId], references: [id])
+  customer      Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  receivedBy    CompanyOwner  @relation("PaymentReceivedBy", fields: [receivedById], references: [id])
+  
+  @@map("payments")
+}
+
+// Product Return Management - Track product returns from customers
+model ProductReturn {
+  id            String       @id @default(cuid())
+  returnId      String       @unique  // Custom return identifier
+  customerId    String
+  companyId     String
+  processedById String       // Company owner who processed the return
+  returnDate    DateTime
+  amount        Decimal      @db.Decimal(10, 2)  // Value of returned products
+  description   String       // Description of returned products
+  reason        String?      // Reason for return
+  status        ReturnStatus @default(PENDING)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  
+  // Relations
+  customer      Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  company       Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  processedBy   CompanyOwner @relation("ReturnProcessedBy", fields: [processedById], references: [id])
+  
+  @@map("product_returns")
+}
+
+// Enums
+enum BillStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  POS
+  CREDIT_CARD
+  DEBIT_CARD
+  ONLINE_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ReturnStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PROCESSED
+}
+
+// Activity Log for tracking all user actions
+model ActivityLog {
+  id           String   @id @default(cuid())
+  activityType String   // BILL_CREATED, PAYMENT_MADE, etc.
+  description  String
+  performedBy  String   // User ID who performed the action
+  userType     String   // SUPER_ADMIN, COMPANY_OWNER, CUSTOMER
+  customerId   String?  // Related customer if applicable
+  companyId    String?  // Related company if applicable
+  entityId     String?  // Related entity ID (bill, payment, return)
+  entityType   String?  // bill, payment, return
+  metadata     Json?    // Additional data as JSON
+  createdAt    DateTime @default(now())
+  
+  @@map("activity_logs")
+}

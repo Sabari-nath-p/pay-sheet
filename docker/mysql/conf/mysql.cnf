@@ -1,0 +1,28 @@
+[mysqld]
+# Basic Settings
+default-storage-engine=InnoDB
+default-authentication-plugin=mysql_native_password
+
+# Connection Settings
+max_connections=200
+max_connect_errors=1000
+connect_timeout=60
+wait_timeout=28800
+interactive_timeout=28800
+
+# Buffer Settings
+innodb_buffer_pool_size=256M
+innodb_log_file_size=64M
+innodb_log_buffer_size=16M
+
+# Character Set
+character-set-server=utf8mb4
+collation-server=utf8mb4_unicode_ci
+
+# InnoDB Settings
+innodb_file_per_table=1
+innodb_flush_log_at_trx_commit=1
+
+# Disable problematic features for development
+skip-log-bin
+skip-name-resolve
