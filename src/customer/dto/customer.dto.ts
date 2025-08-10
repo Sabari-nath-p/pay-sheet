@@ -24,14 +24,14 @@ export class CreateCustomerDto {
     @IsString()
     vat?: string;
 
-    @ApiProperty({ description: 'Shop description', required: false })
+    @ApiProperty({ 
+        description: 'Shop description', 
+        required: false,
+        example: 'A convenience store specializing in quick purchases'
+    })
     @IsOptional()
     @IsString()
     description?: string;
-
-    @ApiProperty({ description: 'Company ID to link customer to', example: 'COMP001' })
-    @IsString()
-    companyId: string;
 }
 
 export class UpdateCustomerDto {
@@ -74,4 +74,33 @@ export class LinkCustomerToCompanyDto {
     @ApiProperty({ description: 'Company ID', example: 'clx456...' })
     @IsString()
     companyId: string;
+}
+
+export class CustomerAnalyticsResponseDto {
+    @ApiProperty({ description: 'Total number of bills', example: 15 })
+    totalBills: number;
+
+    @ApiProperty({ description: 'Total amount of all bills', example: 5000.50 })
+    totalBillAmount: number;
+
+    @ApiProperty({ description: 'Total number of payments made', example: 10 })
+    totalPayments: number;
+
+    @ApiProperty({ description: 'Total amount of all payments', example: 3500.25 })
+    totalPaymentAmount: number;
+
+    @ApiProperty({ description: 'Total number of returns', example: 2 })
+    totalReturns: number;
+
+    @ApiProperty({ description: 'Total amount of all returns', example: 250.00 })
+    totalReturnAmount: number;
+
+    @ApiProperty({ description: 'Pending payment amount (bills - payments)', example: 1500.25 })
+    pendingPayment: number;
+
+    @ApiProperty({ description: 'Net amount (bills - payments - returns)', example: 1250.25 })
+    netAmount: number;
+
+    @ApiProperty({ description: 'Customer ID', example: 'clx123...' })
+    customerId: string;
 }

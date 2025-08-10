@@ -18,7 +18,8 @@ import { CustomerService } from './customer.service';
 import {
     CreateCustomerDto,
     UpdateCustomerDto,
-    LinkCustomerToCompanyDto
+    LinkCustomerToCompanyDto,
+    CustomerAnalyticsResponseDto
 } from './dto/customer.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UserTypesGuard } from '../auth/guards/roles.guard';
@@ -34,18 +35,28 @@ export class CustomerController {
 
     @Post()
     @UserTypes('superadmin', 'companyowner')
-    @ApiOperation({ summary: 'Create a new customer' })
+    @ApiOperation({ 
+        summary: 'Create a new customer',
+        description: 'Creates a new customer. For company owners, the customer is automatically linked to their company. Super admins can create customers without company association.'
+    })
     @ApiResponse({ status: 201, description: 'Customer created successfully' })
     @ApiResponse({ status: 409, description: 'Customer with ID already exists' })
     @ApiResponse({ status: 400, description: 'Bad request' })
-    create(@Body() createCustomerDto: CreateCustomerDto) {
-        return this.customerService.create(createCustomerDto);
+    create(@Body() createCustomerDto: CreateCustomerDto, @GetUser() user: any) {
+        return this.customerService.create(createCustomerDto, user);
     }
 
     @Get('my-analytics')
     @UserTypes('customer')
-    @ApiOperation({ summary: 'Get customer analytics summary' })
-    @ApiResponse({ status: 200, description: 'Customer analytics retrieved successfully' })
+    @ApiOperation({ 
+        summary: 'Get customer analytics summary',
+        description: 'Retrieves comprehensive analytics for the authenticated customer including bills, payments, returns, and calculated totals'
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Customer analytics retrieved successfully',
+        type: CustomerAnalyticsResponseDto
+    })
     getMyAnalytics(@GetUser() user: any) {
         return this.customerService.getCustomerAnalytics(user.userId);
     }

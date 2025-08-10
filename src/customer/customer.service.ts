@@ -7,7 +7,12 @@ import * as bcrypt from 'bcrypt';
 export class CustomerService {
     constructor(private prisma: PrismaService) { }
 
-    async create(createCustomerDto: CreateCustomerDto) {
+    /**
+     * Creates a new customer
+     * - For company owners: Automatically links the customer to their company using JWT token
+     * - For super admins: Creates customer without company association (can link later using linkToCompany)
+     */
+    async create(createCustomerDto: CreateCustomerDto, user: any) {
         try {
             // Check if customer with this customerId already exists
             const existingCustomer = await this.prisma.customer.findUnique({
@@ -20,6 +25,23 @@ export class CustomerService {
 
             // Hash password
             const hashedPassword = await bcrypt.hash(createCustomerDto.password, 10);
+
+            // For company owners, get their company ID from JWT token
+            // For super admins, they need to specify the company ID separately
+            let companyId: string | null = null;
+            
+            if (user.userType === 'companyowner') {
+                companyId = user.companyId;
+                
+                // Verify the company exists
+                const company = await this.prisma.company.findUnique({
+                    where: { id: companyId },
+                });
+                
+                if (!company) {
+                    throw new BadRequestException('Company not found');
+                }
+            }
 
             // Create customer
             const customer = await this.prisma.customer.create({
@@ -44,13 +66,26 @@ export class CustomerService {
                 },
             });
 
+            // Link customer to company if company owner created the customer
+            if (companyId) {
+                await this.prisma.customerCompany.create({
+                    data: {
+                        customerId: customer.id,
+                        companyId: companyId,
+                    },
+                });
+            }
+
             return {
                 success: true,
                 message: 'Customer created successfully',
-                data: customer,
+                data: {
+                    ...customer,
+                    companyId: companyId, // Include company ID in response for reference
+                },
             };
         } catch (error) {
-            if (error instanceof ConflictException) {
+            if (error instanceof ConflictException || error instanceof BadRequestException) {
                 throw error;
             }
             throw new BadRequestException('Failed to create customer: ' + error.message);
@@ -275,12 +310,19 @@ export class CustomerService {
         }
     }
 
+    /**
+     * Get comprehensive analytics for a customer
+     * Returns detailed information about bills, payments, returns, and calculated totals
+     */
     async getCustomerAnalytics(customerId: string) {
         try {
-            // Get total bills count
-            const totalBills = await this.prisma.bill.count({
-                where: { customerId }
+            // Get total bills count and amount
+            const bills = await this.prisma.bill.findMany({
+                where: { customerId },
+                select: { amount: true }
             });
+            const totalBills = bills.length;
+            const totalBillAmount = bills.reduce((sum, bill) => sum + Number(bill.amount), 0);
 
             // Get total payments count and amount
             const payments = await this.prisma.payment.findMany({
@@ -290,25 +332,30 @@ export class CustomerService {
             const totalPayments = payments.length;
             const totalPaymentAmount = payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
 
-            // Get pending payment amount (bills - payments)
-            const bills = await this.prisma.bill.findMany({
+            // Get total returns count and amount
+            const returns = await this.prisma.productReturn.findMany({
                 where: { customerId },
                 select: { amount: true }
             });
-            const totalBillAmount = bills.reduce((sum, bill) => sum + Number(bill.amount), 0);
+            const totalReturns = returns.length;
+            const totalReturnAmount = returns.reduce((sum, returnItem) => sum + Number(returnItem.amount), 0);
+
+            // Calculate pending payment amount (outstanding bills minus payments made)
             const pendingPayment = totalBillAmount - totalPaymentAmount;
 
-            // Get total returns count
-            const totalReturns = await this.prisma.productReturn.count({
-                where: { customerId }
-            });
+            // Calculate net amount (total bills minus payments and returns)
+            // This represents the actual outstanding amount after accounting for returns
+            const netAmount = totalBillAmount - totalPaymentAmount - totalReturnAmount;
 
             return {
                 totalBills,
+                totalBillAmount,
                 totalPayments,
                 totalPaymentAmount,
-                pendingPayment,
                 totalReturns,
+                totalReturnAmount,
+                pendingPayment,
+                netAmount,
                 customerId
             };
         } catch (error) {
